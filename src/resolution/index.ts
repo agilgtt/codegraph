@@ -21,6 +21,7 @@ import { resolveViaImport, extractImportMappings, extractReExports } from './imp
 import { detectFrameworks } from './frameworks';
 import { loadProjectAliases, type AliasMap } from './path-aliases';
 import { logDebug } from '../errors';
+import { readSourceFileSync } from '../utils';
 import type { ReExport } from './types';
 
 // Re-export types
@@ -109,6 +110,21 @@ const PASCAL_BUILT_INS = new Set([
   'TList', 'TStringList', 'TStrings', 'TStream', 'TMemoryStream', 'TFileStream',
   'Exception', 'EAbort', 'EConvertError', 'EAccessViolation',
   'IInterface', 'IUnknown',
+]);
+
+const PLSQL_BUILT_IN_CALLS = new Set([
+  'ABS', 'ASCII', 'CEIL', 'COALESCE', 'COUNT', 'DECODE', 'GREATEST',
+  'INSTR', 'LEAST', 'LENGTH', 'LOWER', 'LPAD', 'LTRIM', 'MAX', 'MIN',
+  'MOD', 'NVL', 'NVL2', 'REPLACE', 'ROUND', 'RPAD', 'RTRIM', 'SIGN',
+  'SUBSTR', 'SUM', 'SYSDATE', 'TO_CHAR', 'TO_DATE', 'TO_NUMBER',
+  'TRIM', 'TRUNC', 'UPPER',
+]);
+
+const PLSQL_BUILT_IN_PACKAGES = new Set([
+  'DBMS_ALERT', 'DBMS_APPLICATION_INFO', 'DBMS_CRYPTO', 'DBMS_LOB',
+  'DBMS_OUTPUT', 'DBMS_RANDOM', 'DBMS_SCHEDULER', 'DBMS_SQL',
+  'DBMS_UTILITY', 'HTP', 'OWA_UTIL', 'UTL_ENCODE', 'UTL_FILE',
+  'UTL_HTTP', 'UTL_I18N', 'UTL_RAW', 'UTL_URL',
 ]);
 
 /**
@@ -241,7 +257,7 @@ export class ReferenceResolver {
 
         const fullPath = path.join(this.projectRoot, filePath);
         try {
-          const content = fs.readFileSync(fullPath, 'utf-8');
+          const content = readSourceFileSync(fullPath);
           this.fileCache.set(filePath, content);
           return content;
         } catch (error) {
@@ -453,6 +469,11 @@ export class ReferenceResolver {
       return null;
     }
 
+    const plsqlResult = this.resolvePlsqlReference(ref);
+    if (plsqlResult) {
+      return plsqlResult;
+    }
+
     // Fast pre-filter: skip if no symbol with this name exists anywhere
     // AND the name doesn't match a local import. The import escape is
     // necessary because re-export rename chains (`import { login }
@@ -493,6 +514,63 @@ export class ReferenceResolver {
     return candidates.reduce((best, curr) =>
       curr.confidence > best.confidence ? curr : best
     );
+  }
+
+  private resolvePlsqlReference(ref: UnresolvedRef): ResolvedRef | null {
+    if (ref.language !== 'plsql') return null;
+
+    const targetByExt = (
+      packageName: string,
+      memberName: string,
+      preferredExt: '.pks' | '.pkb'
+    ): ResolvedRef | null => {
+      const normalizedQualified = `${packageName.toUpperCase()}::${memberName.toUpperCase()}`;
+      const candidates = this.context
+        .getNodesByName(memberName.toUpperCase())
+        .filter((node) =>
+          node.language === 'plsql' &&
+          node.qualifiedName.toUpperCase() === normalizedQualified &&
+          node.kind === 'method'
+        )
+        .sort((a, b) => {
+          const aPreferred = a.filePath.toLowerCase().endsWith(preferredExt) ? 1 : 0;
+          const bPreferred = b.filePath.toLowerCase().endsWith(preferredExt) ? 1 : 0;
+          if (aPreferred !== bPreferred) return bPreferred - aPreferred;
+          return a.startLine - b.startLine;
+        });
+
+      const target = candidates[0];
+      if (!target) return null;
+
+      return {
+        original: ref,
+        targetNodeId: target.id,
+        confidence: preferredExt === '.pkb' ? 0.98 : 0.96,
+        resolvedBy: 'qualified-name',
+      };
+    };
+
+    const specBodyRef = ref.referenceName.match(/^plsql:(impl|decl):([A-Z0-9_$#]+)::([A-Z0-9_$#]+)$/i);
+    if (specBodyRef) {
+      const [, direction, packageName, memberName] = specBodyRef;
+      return targetByExt(packageName!, memberName!, direction === 'impl' ? '.pkb' : '.pks');
+    }
+
+    const qualifiedCall = ref.referenceName.match(/^([A-Z0-9_$#]+)\.([A-Z0-9_$#]+)$/i);
+    if (qualifiedCall) {
+      const [, packageName, memberName] = qualifiedCall;
+      const result = targetByExt(packageName!, memberName!, '.pkb');
+      if (result) result.confidence = 0.97;
+      return result;
+    }
+
+    const sourceNode = this.queries.getNodeById(ref.fromNodeId);
+    const packageName = sourceNode?.qualifiedName.split('::')[0];
+    if (!packageName || packageName === sourceNode?.filePath) return null;
+
+    const localResult = targetByExt(packageName, ref.referenceName, '.pkb');
+    if (localResult) localResult.confidence = 0.95;
+    return localResult;
   }
 
   /**
@@ -735,6 +813,20 @@ export class ReferenceResolver {
       }
       if (PASCAL_BUILT_INS.has(name)) {
         return true;
+      }
+    }
+
+    if (ref.language === 'plsql') {
+      const upper = name.toUpperCase();
+      if (PLSQL_BUILT_IN_CALLS.has(upper)) {
+        return true;
+      }
+      const dotIdx = upper.indexOf('.');
+      if (dotIdx > 0) {
+        const pkg = upper.substring(0, dotIdx);
+        if (PLSQL_BUILT_IN_PACKAGES.has(pkg)) {
+          return true;
+        }
       }
     }
 

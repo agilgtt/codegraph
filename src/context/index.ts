@@ -24,7 +24,7 @@ import { QueryBuilder } from '../db/queries';
 import { GraphTraverser } from '../graph';
 import { formatContextAsMarkdown, formatContextAsJson } from './formatter';
 import { logDebug } from '../errors';
-import { validatePathWithinRoot } from '../utils';
+import { readSourceFileSync, validatePathWithinRoot } from '../utils';
 import { isTestFile, extractSearchTerms, scorePathRelevance, getStemVariants } from '../search/query-utils';
 
 /**
@@ -466,7 +466,7 @@ export class ContextBuilder {
     }
 
     const queryLower = query.toLowerCase();
-    const isTestQuery = queryLower.includes('test') || queryLower.includes('spec');
+    const isTestQuery = queryLower.includes('test') || queryLower.includes('spec') || queryLower.includes('prueba');
 
     // Deprioritize test files early so they don't take multi-term boost slots
     if (!isTestQuery) {
@@ -938,7 +938,7 @@ export class ContextBuilder {
     }
 
     try {
-      const content = fs.readFileSync(filePath, 'utf-8');
+      const content = readSourceFileSync(filePath);
       const lines = content.split('\n');
 
       // Extract lines (1-indexed to 0-indexed)

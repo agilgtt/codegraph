@@ -7,8 +7,8 @@
 import CodeGraph, { findNearestCodeGraphRoot } from '../index';
 import type { Node, Edge, SearchResult, Subgraph, TaskContext, NodeKind } from '../types';
 import { createHash } from 'crypto';
-import { writeFileSync, readFileSync, existsSync } from 'fs';
-import { clamp, validatePathWithinRoot } from '../utils';
+import { writeFileSync, existsSync } from 'fs';
+import { clamp, readSourceFileSync, validatePathWithinRoot } from '../utils';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { WASM_FALLBACK_FIX_RECIPE } from '../db';
@@ -983,7 +983,7 @@ export class ToolHandler {
 
       let fileContent: string;
       try {
-        fileContent = readFileSync(absPath, 'utf-8');
+        fileContent = readSourceFileSync(absPath);
       } catch {
         continue;
       }

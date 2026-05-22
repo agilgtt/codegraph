@@ -194,10 +194,16 @@ export function scorePathRelevance(filePath: string, query: string): number {
 
   // Deprioritize test files unless the query is explicitly about tests
   const queryLower = query.toLowerCase();
-  const isTestQuery = queryLower.includes('test') || queryLower.includes('spec');
+  const isTestQuery = queryLower.includes('test') || queryLower.includes('spec') || queryLower.includes('prueba');
   if (!isTestQuery && isTestFile(filePath)) {
     score -= 15;
   }
+
+  // In PL/SQL repos the package spec is the contract surface and the body
+  // is the implementation. Prefer the spec slightly on generic symbol search,
+  // but still give bodies a small boost so implementation queries keep surfacing.
+  if (pathLower.endsWith('.pks')) score += 2;
+  else if (pathLower.endsWith('.pkb')) score += 1;
 
   return score;
 }

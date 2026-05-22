@@ -20,7 +20,7 @@ import { QueryBuilder } from '../db/queries';
 import { extractFromSource } from './tree-sitter';
 import { detectLanguage, isLanguageSupported, initGrammars, loadGrammarsForLanguages } from './grammars';
 import { logDebug, logWarn } from '../errors';
-import { validatePathWithinRoot, normalizePath } from '../utils';
+import { validatePathWithinRoot, normalizePath, readSourceFile, readSourceFileSync } from '../utils';
 import picomatch from 'picomatch';
 import { detectFrameworks } from '../resolution/frameworks';
 import type { ResolutionContext } from '../resolution/types';
@@ -485,7 +485,7 @@ export class ExtractionOrchestrator {
         const full = validatePathWithinRoot(rootDir, relativePath);
         if (!full) return null;
         try {
-          return fs.readFileSync(full, 'utf-8');
+          return readSourceFileSync(full);
         } catch {
           return null;
         }
@@ -757,7 +757,7 @@ export class ExtractionOrchestrator {
               logWarn('Path traversal blocked in batch reader', { filePath: fp });
               return { filePath: fp, content: null as string | null, stats: null as fs.Stats | null, error: new Error('Path traversal blocked') };
             }
-            const content = await fsp.readFile(fullPath, 'utf-8');
+            const content = await readSourceFile(fullPath);
             const stats = await fsp.stat(fullPath);
             return { filePath: fp, content, stats, error: null as Error | null };
           } catch (err) {
@@ -902,7 +902,7 @@ export class ExtractionOrchestrator {
         try {
           const fullPath = validatePathWithinRoot(this.rootDir, filePath);
           if (!fullPath) continue;
-          content = await fsp.readFile(fullPath, 'utf-8');
+          content = await readSourceFile(fullPath);
         } catch {
           continue;
         }
@@ -947,7 +947,7 @@ export class ExtractionOrchestrator {
           try {
             const fullPath = validatePathWithinRoot(this.rootDir, filePath);
             if (!fullPath) continue;
-            fullContent = await fsp.readFile(fullPath, 'utf-8');
+            fullContent = await readSourceFile(fullPath);
           } catch {
             continue;
           }
@@ -1064,7 +1064,7 @@ export class ExtractionOrchestrator {
     let stats: fs.Stats;
     try {
       stats = await fsp.stat(fullPath);
-      content = await fsp.readFile(fullPath, 'utf-8');
+      content = await readSourceFile(fullPath);
     } catch (error) {
       return {
         nodes: [],
@@ -1270,7 +1270,7 @@ export class ExtractionOrchestrator {
         const fullPath = path.join(this.rootDir, filePath);
         let content: string;
         try {
-          content = fs.readFileSync(fullPath, 'utf-8');
+          content = readSourceFileSync(fullPath);
         } catch (error) {
           logDebug('Skipping unreadable file during sync', { filePath, error: String(error) });
           continue;
@@ -1314,7 +1314,7 @@ export class ExtractionOrchestrator {
         const fullPath = path.join(this.rootDir, filePath);
         let content: string;
         try {
-          content = fs.readFileSync(fullPath, 'utf-8');
+          content = readSourceFileSync(fullPath);
         } catch (error) {
           logDebug('Skipping unreadable file during sync', { filePath, error: String(error) });
           continue;
@@ -1400,7 +1400,7 @@ export class ExtractionOrchestrator {
         const fullPath = path.join(this.rootDir, filePath);
         let content: string;
         try {
-          content = fs.readFileSync(fullPath, 'utf-8');
+          content = readSourceFileSync(fullPath);
         } catch (error) {
           logDebug('Skipping unreadable file while detecting changes', { filePath, error: String(error) });
           continue;
@@ -1445,7 +1445,7 @@ export class ExtractionOrchestrator {
       const fullPath = path.join(this.rootDir, filePath);
       let content: string;
       try {
-        content = fs.readFileSync(fullPath, 'utf-8');
+        content = readSourceFileSync(fullPath);
       } catch (error) {
         logDebug('Skipping unreadable file while detecting changes', { filePath, error: String(error) });
         continue;

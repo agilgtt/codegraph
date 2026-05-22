@@ -32,6 +32,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+const LEGACY_PLSQL_EXTENSIONS = new Set(['.pks', '.pkb', '.pls']);
+const utf8StrictDecoder = new TextDecoder('utf-8', { fatal: true });
+const windows1252Decoder = new TextDecoder('windows-1252');
+
 // ============================================================
 // SECURITY UTILITIES
 // ============================================================
@@ -172,6 +176,46 @@ export function clamp(value: number, min: number, max: number): number {
  */
 export function normalizePath(filePath: string): string {
   return filePath.replace(/\\/g, '/');
+}
+
+/**
+ * Check whether a source file should use the PL/SQL legacy decoding path.
+ */
+export function isLegacyPlsqlFile(filePath: string): boolean {
+  return LEGACY_PLSQL_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+}
+
+/**
+ * Decode a source buffer using the repo's language-aware strategy.
+ *
+ * PL/SQL repos commonly keep Oracle-executable files in ANSI/Windows-1252.
+ * For those extensions we first try strict UTF-8, then fall back to
+ * Windows-1252 so indexing can proceed without corrupting bytes.
+ */
+export function decodeSourceBuffer(buffer: Buffer, filePath: string): string {
+  if (!isLegacyPlsqlFile(filePath)) {
+    return buffer.toString('utf-8');
+  }
+
+  try {
+    return utf8StrictDecoder.decode(buffer);
+  } catch {
+    return windows1252Decoder.decode(buffer);
+  }
+}
+
+/**
+ * Read a source file using the repo's language-aware decoding strategy.
+ */
+export function readSourceFileSync(filePath: string): string {
+  return decodeSourceBuffer(fs.readFileSync(filePath), filePath);
+}
+
+/**
+ * Read a source file asynchronously using the repo's language-aware decoding strategy.
+ */
+export async function readSourceFile(filePath: string): Promise<string> {
+  return decodeSourceBuffer(await fs.promises.readFile(filePath), filePath);
 }
 
 /**

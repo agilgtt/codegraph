@@ -83,6 +83,7 @@ export const LANGUAGES = [
   'svelte',
   'vue',
   'liquid',
+  'plsql',
   'pascal',
   'scala',
   'unknown',
@@ -535,6 +536,13 @@ export const DEFAULT_CONFIG: CodeGraphConfig = {
     '**/*.vue',
     // Liquid (Shopify themes)
     '**/*.liquid',
+    // PL/SQL / Oracle packages
+    '**/*.pks',
+    '**/*.pkb',
+    '**/*.pls',
+    '**/*.PKS',
+    '**/*.PKB',
+    '**/*.PLS',
     // Pascal / Delphi
     '**/*.pas',
     '**/*.dpr',
